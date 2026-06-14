@@ -1,6 +1,6 @@
 # Flash Trade Protocol Concepts
 
-Core domain knowledge for developers integrating with Flash Trade.
+Core domain knowledge for developers integrating with Flash Trade. For encyclopedic detail (FLP compositions, pricing-engine parameters, margin tiers, FAF/Epoch 4 mechanics), see [ProtocolReference.md](ProtocolReference.md).
 
 ## Pool-to-Peer Model
 
@@ -23,17 +23,25 @@ Pool (e.g., Crypto.1)
 ## Key Entities
 
 ### Pool
-A liquidity container holding multiple token custodies and defining tradable markets. Each pool has its own FLP token for liquidity providers.
+A liquidity container holding multiple token custodies and defining tradable markets. Each pool has its own FLP/sFLP token pair for liquidity providers.
 
-**Available pools:**
+**User-facing FLP names** map to internal pool keys used by the SDK and API:
 
-| Category | Example | Assets |
-|----------|---------|--------|
-| Crypto | `Crypto.1` | USDC, SOL, BTC, ETH, JitoSOL |
-| Virtual | `Virtual.1` | USDC, XAU, XAG, EUR, GBP, CRUDEOIL |
-| Governance | `Governance.1` | USDC, JUP, PYTH, JTO, RAY |
-| Community | `Community.1`, `Community.2` | USDC, BONK, PENGU, WIF |
-| RWA | `Remora.1` | USDC, TSLAr, NVDAr, SPYr |
+| User-facing | Internal key | Notes |
+|-------------|--------------|-------|
+| FLP.1 / sFLP.1 | `Crypto.1` | SOL, BTC, ETH, JitoSOL, ZEC, BNB |
+| FLP.2 / sFLP.2 | `Virtual.1` | Forex, commodities, metals (synthetic) |
+| FLP.3 / sFLP.3 | `Governance.1` | JUP, JTO, HYPE, PYTH, etc. |
+| FLP.4 / sFLP.4 | `Community.1` | BONK, PENGU, PUMP |
+| FLP.5 / sFLP.5 | `Community.2` | WIF |
+| FLP.6 / sFLP.6 | — | **Deprecated** (Samo pool) |
+| FLP.7 / sFLP.7 | `Trump.1` | FARTCOIN |
+| FLP.8 / sFLP.8 | `Ore.1` | ORE |
+| FLP.x / sFLP.x | `Equity.1` | Tokenized equities |
+
+**LP fee share to providers** varies by pool (**70–95%** of protocol trading fees; Samo deprecated pool at 95%). See [ProtocolReference.md § LP fee shares](ProtocolReference.md#lp-fee-shares-by-pool).
+
+Mint addresses and target/min/max asset ratios: [ProtocolReference.md § FLP pools](ProtocolReference.md#flp-pools-compositions-and-mints).
 
 ### Custody
 A token's configuration within a pool — fees, oracle setup, pricing limits, borrow rates. Each custody has independent parameters.
@@ -45,59 +53,102 @@ A tradable pair within a pool. Defined by: target custody + collateral custody +
 A leveraged trade. Key fields: owner, market, entry price, size (in target token), collateral (in collateral token), PnL, liquidation price.
 
 - **PDA derivation:** `["position", owner, pool, custody, side_byte]` where side_byte: Long=1, Short=2
-- **One position per market per side per wallet.** If you open a second trade on the same market+side, it merges into the existing position (increases size and averages entry price). You cannot hold independent positions at different entry prices for the same market+side. This affects grid trading and DCA strategies — multiple limit orders for the same market+side will merge into a single position as they fill.
+- **One position per market per side per wallet.** If you open a second trade on the same market+side, it merges into the existing position (averages entry price). Affects grid/DCA strategies — multiple limit orders for the same market+side merge as they fill.
 
 ### Order Account
-Stores trigger orders (TP/SL) and limit orders per market per owner. Max 5 of each type per market.
+Stores trigger orders (TP/SL) and limit orders per market per owner. **v1 limit:** max **5 TP + 5 SL** per wallet per Trading Account.
 
 ## Collateral & Leverage
 
-**Leverage** = position size USD / collateral USD. A $100 collateral at 5x leverage = $500 position size.
+**Leverage** = position size USD / collateral USD.
 
 **Collateral rules:**
-- **Minimum >$10 after fees** for positions that need limit orders, TP, or SL. Entry fees reduce collateral, so use $11-12+ minimum.
-- Long positions use the **target token** as collateral (SOL/SOL, ETH/ETH). USDC deposits are auto-swapped.
-- Short positions use **USDC** as collateral.
-- SOL positions use **JitoSOL** as underlying collateral on-chain.
-- `addCollateral` takes amounts in **token decimals**; `removeCollateral` takes amounts in **USD** (6 decimals).
+- **Shorts:** collateral is always **USDC** (all asset classes).
+- **Longs:** collateral is the target token (or USDC/XAUt swapped in). See [ProtocolReference.md § Collateral](ProtocolReference.md#collateral-rules).
+- **BTC & SOL max position size:** **$2M** (Crypto pool).
+- **Minimum >$10 after fees** for positions needing limit/TP/SL — use **$11–12+** input.
+- SOL longs use **JitoSOL** as underlying collateral on-chain.
+- `addCollateral` = **token decimals**; `removeCollateral` = **USD** (6 decimals).
 
-**Leverage limits (per custody):**
-- Standard: 1x to ~100x (`max_init_leverage`)
-- Degen Mode: up to 500x (`max_init_degen_leverage`)
-- Post-entry limit (`max_leverage`) is more lenient than initial limit
+**Max maintenance leverage tiers** (liquidation threshold by asset class):
+
+| Tier | Asset class | Max maintenance leverage |
+|------|-------------|--------------------------|
+| 500x | Crypto (Pool 1) | BTC, ETH, SOL, etc. |
+| 400x | Synthetic (Pool 2) | FX, metals, commodities |
+| 100x | Solana beta (Pool 3) | JUP, JTO, PYTH, etc. |
+| 50x | Meme tokens (Pools 4–5) | BONK, WIF, PENGU, etc. |
+
+Initial vs maintenance margins and pool-specific caps: [ProtocolReference.md § Margin](ProtocolReference.md#margin-and-liquidation).
+
+## Market Hours
+
+| Asset class | Hours (ET) |
+|-------------|------------|
+| **Crypto** | 24/7 |
+| **US Equities** | Weekdays 9:30 AM – 4:00 PM; closed weekends/US holidays |
+| **FX** | Sun 5 PM – Fri 5 PM; daily 60-min break at 5 PM |
+| **Metals** | Sun 5 PM – Fri 5 PM; daily 60-min break; [CME holidays](https://www.cmegroup.com/tools-information/holiday-calendar.html) |
+| **Commodities** | Sun 6 PM – Fri 5 PM; daily 60-min break; CME holidays |
+
+Pool 2 (synthetic) blocks open/close and FLP.2 mint/burn when underlying markets are closed. Full table: [ProtocolReference.md § Market hours](ProtocolReference.md#market-hours).
+
+## Pricing Engine (Summary)
+
+Oracle-driven pricing with risk overlays. Full mechanics: [ProtocolReference.md § Pricing engine](ProtocolReference.md#pricing-engine).
+
+| Mechanism | Purpose |
+|-----------|---------|
+| **High Volatility Flag** | EMA vs spot divergence exceeds class threshold → conservative collateral pricing; optional **volatility fee** on opens/size increases |
+| **Close Only mode** | Larger divergence → opens blocked; closes/liquidations only |
+| **Virtual PnL delay** | **30s** for FLP.1 & FLP.2 pools; **45s** for all others — positive PnL not realized on fast closes; negative PnL still realized |
+| **Price-impact fee** | Recorded at open from oracle deviation; **charged on close** (reduces effective PnL) |
+| **Max-profit cap** | `max_profit = size_usd × max_payoff_bps / 10000` — binds mainly on virtual/synthetic markets |
+| **Size-based spread** | Wider entry/exit quotes as size scales toward ~$1M |
+
+Live thresholds and fees are parameter-driven — the trade UI is authoritative for current values.
 
 ## Fee Structure
 
-Fees are configured per custody and are ratio-dependent:
+Fees are configured per custody and pool:
 
 | Fee Type | Typical Range | Notes |
 |----------|--------------|-------|
-| Open position | 4-8 BPS | Deducted from collateral at entry |
-| Close position | 4-8 BPS | Deducted from proceeds at exit |
-| Hourly borrow rate | Variable | Increases with pool utilization (Aave-style curve) |
-| Swap | 10-30 BPS | Ratio-dependent (underweight token = lower fee) |
-| LP deposit/withdrawal | 0-30 BPS | Incentivizes balanced pool composition |
+| Open/close | **5–20 bps** (0.05%–0.20%) | Varies by market/asset class |
+| Hourly borrow | Variable | Utilization-based (Aave-style curve); 90% utilization cap |
+| Swap | 10–30 bps | Ratio-dependent; **zero in Degen Mode** |
+| LP deposit/withdraw | 0–30 bps | Underweight deposits = lower fee; USDC mint = 0 bps, burn = 15 bps |
 
-**Fee discounts:** Staking FLASH tokens (FAF) provides trading fee discounts. 6 stake levels with increasing benefits. Referral accounts provide rebates.
+Per-market fee tables: [ProtocolReference.md § Trading fees](ProtocolReference.md#trading-fees-by-pool).
+
+**Fee discounts (VIP / $FAF stake):** up to **≤12%** off trading fees. Limited to **50 trading interactions per 24-hour rolling window** (opens/closes, TP/SL, limits) — exceeding forfeits discounts until the window resets.
+
+**Referral rebates (protocol summary):** partner tiers **2.5% / 3% / 4% / 5.5% / 7.5% / 10%**; settlement to rebate vault **every 12h**; standard accounts capped at **1,000 USD / 24h**. Builder-code integration detail → [PartnerReferral.md](PartnerReferral.md).
 
 ## Degen Mode
 
-Higher-than-standard leverage on select assets (SOL, BTC, ETH):
-- Up to 500x initial leverage
-- Separate tracking via `degenSizeUsd` field on Position
-- Pool-level exposure cap (`Market.degen_exposure_usd`)
-- Higher minimum collateral requirement (`min_degen_collateral_usd`)
-- Not available for limit orders or trigger orders
+Ultra-high leverage on **SOL, BTC, ETH** only:
+
+| Property | Value |
+|----------|-------|
+| Leverage floor (UI slider) | **125x** minimum |
+| Max leverage | **500x** (liquidation threshold) |
+| Swap fees | **Zero** |
+| VP/fee discounts | **Disabled** |
+| Order types | **Market only** — no limit, TP, or SL |
+| Exposure caps | Per-asset (e.g. SOL 450k, BTC 833k, ETH 375k USD) |
+
+Cannot enter Degen via "remove collateral" from normal mode; can exit Degen to normal freely. Positions must close before mode switching.
 
 ## Virtual Tokens
 
-Synthetic exposure to assets without actual token custody (forex, commodities, equities). The pool holds only USDC:
-1. Trader deposits USDC collateral
-2. Position tracks size/collateral in USD terms
-3. Pyth oracle provides reference price
-4. PnL settled in USDC based on price movement
+Synthetic exposure without holding the underlying (forex, commodities, equities). Pool holds USDC (+ XAUt for Pool 2):
 
-**Examples:** XAU (gold), XAG (silver), EUR, GBP, CRUDEOIL, USDJPY, TSLAr, NVDAr, SPYr
+1. Trader deposits collateral (USDC for shorts; USDC or pool asset for longs)
+2. Position tracks size/collateral in USD terms via Pyth oracle
+3. PnL settled in USDC
+
+**Tokenized equities (Equity.1 / FLP.x):** TSLAx, SPYx, CRCLx, MSTRx, NVDAx, AMZNx, AAPLx, AMDx. Trading uses **`x` suffix**; some docs use **`r` suffix** for intro tokens. DOCS fee table lists **`APPLx`** — typo for **`AAPLx`**.
 
 **Identified by:** `Custody.is_virtual = true`
 
@@ -105,42 +156,54 @@ Synthetic exposure to assets without actual token custody (forex, commodities, e
 
 | Type | Execution | Collateral Requirement | Notes |
 |------|-----------|----------------------|-------|
-| Market | Immediate at oracle price + slippage | Any amount | Default order type |
-| Limit | When price hits target (keeper-executed) | >$10 after fees | Max 5 per market |
-| Take-Profit (TP) | When price hits profit target | >$10 after fees | Max 5 per market |
-| Stop-Loss (SL) | When price hits loss limit | >$10 after fees | Max 5 per market |
+| Market | Immediate at oracle + slippage | Any amount | Default |
+| Limit | Keeper at target price | >$10 after fees | Max 5 per market |
+| Take-Profit | Keeper at trigger | >$10 after fees | Max 5 TP per wallet/Trading Account (v1) |
+| Stop-Loss | Keeper at trigger | >$10 after fees | Max 5 SL per wallet/Trading Account (v1) |
 
-Trigger orders (TP/SL) and limit orders are **executed by off-chain keepers**, not the position owner. Keeper latency may occur during high-volatility periods.
+**Not available in Degen Mode.** Keepers execute TP/SL/limit — latency possible in volatility.
+
+## FAF Tokenomics (Summary)
+
+**Mint:** `FAFxVxnkzZHMCodkWyoccgUNgVScqMw2mhhQBYDFjFAF`
+
+| Benefit | Detail |
+|---------|--------|
+| **Revenue share** | **50%** of protocol fees → FAF stakers, paid in **USDC every 6 hours** |
+| **Fee discounts** | Up to **12%** (VIP level); 50-interaction/24h cap |
+| **Referral rebates** | Higher tiers at higher stake levels |
+| **Governance** | FAFtarchy (futarchy) |
+
+**Voltage Points (Epoch 4+):** hybrid rewards — staked FAF holders split **50% stake-based + 50% VP-based**; non-stakers earn VP-only (must register; effective VP × 0.5 penalty). Detail: [ProtocolReference.md § FAF & VP](ProtocolReference.md#faf-tokenomics-and-voltage-points).
+
+SDK revenue claim: `getUserClaimableRevenueAmount` / `collectRevenue` — see [SdkReference.md](SdkReference.md).
 
 ## Composability
 
 The Composability Program (`FSWAPViR8ny5K96hezav8jynVubP2dJ2L7SbKzds2hwm`) enables atomic multi-step flows:
-- **Swap-and-Open:** Swap one token to collateral, then open a position — single transaction
-- **Close-and-Swap:** Close a position, then swap proceeds to another token
-- **Swap-and-Add-Collateral:** Swap a token and add it as position collateral
-- **Remove-Collateral-and-Swap:** Remove collateral and swap to another token
+- **Swap-and-Open:** `swapAndOpen`
+- **Close-and-Swap:** `closeAndSwap`
+- **Swap-and-Add-Collateral** / **Remove-Collateral-and-Swap**
 
 ## Oracle Pricing
 
-Flash Trade uses **Pyth Network** oracles:
-- **Pyth Lazer:** Low-latency price feed (200ms updates) — used for trade execution
-- **Pyth Hermes:** REST fallback for closed-market hours
-- **Internal backup oracle:** Secondary price source for safety
+**Pyth Network** oracles (Lazer for execution, Hermes fallback when closed):
 
-**Important:** Pyth prices are **mainnet only**. Devnet returns stale/zero prices.
+- **Pyth Lazer:** ~200ms updates — trade execution
+- **Internal backup oracle:** when confidence intervals are wide
+- **Devnet:** stale/zero prices — mainnet only for production pricing
 
-Oracle configuration per custody:
-- `maxPriceAgeSec` — max staleness before `StaleOraclePrice` (6007)
-- `maxConfBps` — max confidence interval
-- `maxDivergenceBps` — max divergence between primary and backup oracles
+Oracle config per custody: `maxPriceAgeSec`, `maxConfBps`, `maxDivergenceBps`. Stale price → v1 error **6007** `StaleOraclePrice`.
 
 ## Privilege Levels
 
 | Level | How to Get | Benefit |
 |-------|-----------|---------|
 | `None` | Default | Standard fees |
-| `Stake` | Stake FLASH tokens | Trading fee discount (varies by stake level) |
-| `Referral` | Create referral account | Fee rebates on referred trades |
+| `Stake` | Stake $FAF (level ≥ 1) | Trading fee discount |
+| `Referral` | Referred by another user | Fee rebates on referred trades |
+
+`Privilege.NFT` deprecated. SDK: `resolvePrivilegeAccounts()` — [SdkReference.md](SdkReference.md).
 
 ## Precision Constants
 
@@ -171,6 +234,6 @@ allowLiquidation, allowLpStaking, allowFeeDistribution,
 allowUngatedTrading, allowFeeDiscounts, allowReferralRebates
 ```
 
-When `allowUngatedTrading` is false, traders need an NFT or referral account to trade (error 6046: `InvalidAccess`).
+When `allowUngatedTrading` is false, traders need an NFT or referral account (`InvalidAccess`, 6046).
 
-Markets also have individual `MarketPermissions`: `allowOpenPosition`, `allowClosePosition`, `allowCollateralWithdrawal`, `allowSizeChange`.
+Markets also have `MarketPermissions`: `allowOpenPosition`, `allowClosePosition`, `allowCollateralWithdrawal`, `allowSizeChange`.

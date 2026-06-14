@@ -1,6 +1,8 @@
-# WebSocket Streaming
+# WebSocket Streaming (v1)
 
-Real-time streaming of positions, orders, and prices from the Flash Trade Builder API.
+> **API generation:** v1 Builder API. WebSocket path: `GET /owner/{owner}/ws`. For v2 basket streaming (`GET /v2/owner/{owner}/ws`), see [WebSocketStreamingV2.md](WebSocketStreamingV2.md).
+
+Real-time streaming of positions, orders, and prices from the Flash Trade v1 Builder API.
 
 ---
 

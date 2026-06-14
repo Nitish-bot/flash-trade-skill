@@ -19,7 +19,7 @@ Every trade on Flash Trade follows a five-step flow. The API builds the transact
  5. CONFIRM        Poll or subscribe for transaction confirmation
 ```
 
-> **CRITICAL: Blockhash expiry.** The returned transaction contains a recent blockhash that expires in approximately 60 seconds. You must sign and submit promptly after receiving the transaction. If you delay, the blockhash will expire and the transaction will fail. See [Blockhash Expiry](#blockhash-expiry) for recovery strategies.
+> **CRITICAL: Blockhash expiry.** Blockhash TTL depends on API generation: **v1 ~60s** (general Solana default); **v2 ~45s**. Sign and submit promptly after receiving the transaction. See [Blockhash Expiry](#blockhash-expiry).
 
 ## Step 1: Build Transaction
 
@@ -326,7 +326,14 @@ This is useful for:
 
 ## Blockhash Expiry
 
-Solana transactions include a `recentBlockhash` that expires after approximately 60 seconds (~150 slots). If the blockhash expires before the transaction is confirmed, it will be rejected by the network.
+Built transactions embed a `recentBlockhash` that expires after a short window. **Do not assume a single global TTL** — it depends on which API generation built the transaction:
+
+| Generation | Approximate TTL | Source |
+|------------|-----------------|--------|
+| **v1** (this document) | ~60 seconds (~150 slots) | General Solana default |
+| **v2** | ~45 seconds | v2 transaction-builder; see [TransactionFlow v2 section](TransactionFlow.md#v2-blockhash-expiry) and [ApiReferenceV2.md](ApiReferenceV2.md) |
+
+If the blockhash expires before the transaction is confirmed, it will be rejected by the network.
 
 ### Symptoms
 
@@ -396,7 +403,7 @@ async function executeWithRetry(buildTransaction: () => Promise<Response>, maxRe
 
 | Error | Cause | Recovery |
 |-------|-------|----------|
-| `Blockhash not found` | Transaction took too long to submit (~60s) | Rebuild the transaction and submit immediately |
+| `Blockhash not found` | Transaction took too long to submit (v1 ~60s; v2 ~45s) | Rebuild the transaction and submit immediately |
 | `block height exceeded` | Same as above, caught during confirmation | Rebuild the transaction and submit immediately |
 | `Cannot sign with non signer key` | Transaction was built for a different wallet than the signing keypair | Rebuild with the correct `owner` matching your keypair |
 | `Insufficient funds` | Wallet does not have enough of the input token | Check balance, reduce amount |
@@ -759,6 +766,62 @@ async function closePosition(positionKey: string, sizeUsd: string) {
 // Usage: pass the position account pubkey and USD amount to close
 closePosition("YourPositionPubkey111111111111111111111111111", "495.00");
 ```
+
+---
+
+## v2 Transaction Flow
+
+> **Scope:** v2 Builder API (`/v2/transaction-builder/*`, setup/withdrawal endpoints). For v1 flow (single Solana RPC, ~60s blockhash), see sections above. Full endpoint list: [ApiReferenceV2.md](ApiReferenceV2.md).
+
+v2 spans **two chains**. Each built transaction embeds a blockhash from one chain — submit to the **matching** RPC or the transaction fails.
+
+### Dual-RPC Submit Rules
+
+| Transaction class | Endpoints | Chain | Env var |
+|-------------------|-----------|-------|---------|
+| **Setup / funds** | `init-basket`, `init-deposit-ledger`, `delegate-basket`, `deposit-direct` | Base chain (Solana mainnet) | `BASE_RPC_URL` |
+| **Trading** | `open-position`, `close-position`, `reverse-position`, `add-collateral`, `remove-collateral`, all trigger/limit builders | Ephemeral Rollup (MagicBlock) | `ER_RPC_URL` |
+| **Withdrawal** | `request-withdrawal`, `execute-withdrawal` | Base chain | `BASE_RPC_URL` |
+
+| Env var | Default | Use for |
+|---------|---------|---------|
+| `ER_RPC_URL` | `https://flash.magicblock.xyz` | Trading transaction submit |
+| `BASE_RPC_URL` | `https://api.mainnet-beta.solana.com` | Setup + withdrawal submit (use a keyed RPC in production) |
+
+**Never mix RPCs:** a trading tx built with an ER blockhash must go to `ER_RPC_URL`; setup/withdrawal txs must go to `BASE_RPC_URL`. Submitting to the wrong RPC fails. See [Gotchas.md](Gotchas.md) gotcha **#5** and [ApiReferenceV2.md](ApiReferenceV2.md#dual-rpc-routing).
+
+### v2 Blockhash Expiry {#v2-blockhash-expiry}
+
+| Property | Value |
+|----------|-------|
+| Approximate TTL | **~45 seconds** |
+| Source | v2 transaction-builder (Ephemeral Rollup for trading; base chain for setup/withdrawal) |
+
+Built v2 transactions embed a `recentBlockhash` that expires in ~45s — shorter than v1's ~60s. Sign and submit immediately after receiving the transaction from the API.
+
+**Never replace the blockhash on a partially-signed transaction.** v2 transactions, like v1, may include pre-signed additional signers (ephemeral accounts, session keys, settlement helpers). Replacing the blockhash invalidates those signatures and the transaction will fail.
+
+If the blockhash expires:
+
+1. Re-call the same v2 endpoint to get a fresh unsigned transaction.
+2. Sign the **entire new transaction** — do not splice a new blockhash into a tx that was already partially signed.
+3. Submit to the correct RPC for that endpoint class (see dual-RPC table above).
+
+The v2 trading endpoints refresh the blockhash between calls to avoid duplicate-hash collisions on back-to-back builds.
+
+### v2 Error Channels
+
+v2 adds failure modes beyond on-chain program errors:
+
+- **HTTP 200 + `err` in body** — trading/preview compute failures ([Gotchas.md](Gotchas.md) **#1–#2**).
+- **HTTP 400** — trigger/limit validation (plain text or `{ "error": "…" }`).
+- **HTTP 500 empty body** — setup/withdrawal builder failures (reason server-side only).
+
+Always call `assertNoErr()` (or equivalent) before signing. On-chain codes: [ErrorReferenceV2.md](ErrorReferenceV2.md).
+
+### v2 Withdrawal Timing
+
+Early `execute-withdrawal` before settlement completes may fail with **`0xbc4 AccountNotInitialized`** on the settlement receipt — this is a **timing state, not a hard failure**. Wait for settlement (~30–90s on base), then retry. See [Gotchas.md](Gotchas.md) gotcha **#19** and [Workflows/V2SetupLifecycle.md](Workflows/V2SetupLifecycle.md).
 
 ## Key Notes
 

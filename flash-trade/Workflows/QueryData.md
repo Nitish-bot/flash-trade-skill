@@ -2,6 +2,8 @@
 
 How to read markets, positions, prices, orders, and pool data from Flash Trade.
 
+> **Path note (Q4):** v1 raw account reads use the `/raw/*` prefix (e.g. `/raw/markets`). Enriched endpoints (positions with PnL, orders) omit `/raw`. Both patterns are documented in [ApiReference.md](../ApiReference.md).
+
 ## Markets & Pools
 
 ```bash

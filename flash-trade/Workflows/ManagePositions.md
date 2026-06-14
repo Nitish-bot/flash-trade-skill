@@ -159,7 +159,7 @@ curl -X POST $FLASH_API_URL/transaction-builder/cancel-all-trigger-orders \
   -d '{"marketSymbol":"SOL","side":"LONG","owner":"<WALLET>"}'
 ```
 
-**Limits:** Max 5 TP orders + 5 SL orders + 5 limit orders per market per wallet.
+**Limits (v1):** Max **5 TP + 5 SL** per wallet per Trading Account, plus max 5 limit orders per market. Exceeding trigger limits returns on-chain errors **6052** (`MaxStopLossOrders`) or **6053** (`MaxTakeProfitOrders`) — see [ErrorReference.md](../ErrorReference.md).
 
 ## Close Position
 

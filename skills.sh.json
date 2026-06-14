@@ -4,7 +4,7 @@
   "groupings": [
     {
       "title": "Solana",
-      "description": "Skills for building on Solana DeFi protocols.",
+      "description": "Skills for building on Solana DeFi protocols. flash-trade covers co-equal v1 (REST, flash-sdk, MCP) and v2 (MagicBlock basket model, flash-v2 clone) perpetuals integration.",
       "skills": ["flash-trade"]
     }
   ]

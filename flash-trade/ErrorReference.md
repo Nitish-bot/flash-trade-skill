@@ -1,6 +1,9 @@
-# Flash Trade Error Reference
+# Flash Trade Error Reference (v1)
 
-69 error codes from the Flash Trade perpetuals program (6000-6068), plus REST API HTTP errors.
+**On-chain program (mainnet):** `FLASH6Lo6h3iasJKWDs2F8TkW2UKf3s15C8PMGuVfgBn`  
+**Error codes:** 6000–6068 (69 codes). For v2 errors under program `FTv2RxXarPfNta45HTTMVaGvjzsGg27FXJ3hEKWBhrzV` (6000–6111), see [ErrorReferenceV2.md](ErrorReferenceV2.md).
+
+69 error codes from the Flash Trade v1 perpetuals program (6000–6068), plus REST API HTTP errors.
 
 ## HTTP Errors (REST API Layer)
 
@@ -49,8 +52,8 @@ These are the errors you'll encounter most frequently when building integrations
 | **6049** | **InvalidStopLossPrice** | SL price doesn't make sense for position direction (e.g., SL above entry for a long). |
 | **6050** | **InvalidTakeProfitPrice** | TP price doesn't make sense (e.g., TP below entry for a long). |
 | **6051** | **ExposureLimitExceeded** | Degen Mode exposure cap hit. Reduce size or wait. |
-| **6052** | **MaxStopLossOrders** | Max 5 SL orders per market. Cancel an existing one first. |
-| **6053** | **MaxTakeProfitOrders** | Max 5 TP orders per market. Cancel an existing one first. |
+| **6052** | **MaxStopLossOrders** | Max **5 SL orders per wallet/Trading Account** (not per market). Cancel an existing one first. |
+| **6053** | **MaxTakeProfitOrders** | Max **5 TP orders per wallet/Trading Account** (not per market). Cancel an existing one first. |
 | **6054** | **MaxOpenOrder** | Max 5 limit orders per market. Cancel an existing one first. |
 | 6055 | InvalidOrder | Order doesn't exist at the specified `orderId` index (0-4). |
 | 6056 | InvalidLimitPrice | Limit price invalid for the position direction. |

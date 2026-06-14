@@ -577,7 +577,7 @@ Returns all pool data snapshots.
           "closePositionFeeRate": "360",
           "limitPriceBufferBps": "100",
           "maxLeverage": "100.00",
-          "maxDegenLeverage": "200.00",
+          "maxDegenLeverage": "500.00",
           "delaySeconds": "0"
         }
       ]
@@ -622,7 +622,7 @@ Returns all pool data snapshots.
 | `closePositionFeeRate` | string | Raw u64 close position fee rate (divide by RATE_POWER for decimal) |
 | `limitPriceBufferBps` | string | Limit order price buffer in basis points |
 | `maxLeverage` | string | Maximum allowed leverage (UI format, e.g. "100.00") |
-| `maxDegenLeverage` | string | Maximum degen-mode leverage (UI format, e.g. "200.00") |
+| `maxDegenLeverage` | string | Maximum degen-mode leverage (UI format, e.g. "500.00"; per-custody dynamic, up to 500x) |
 | `delaySeconds` | string | Pricing delay in seconds |
 
 ### `GET /pool-data/{pool_pubkey}`
