@@ -4,36 +4,22 @@ This is the **official Flash Trade developer skill** — the same one published 
 
 Flash Trade is a pool-to-peer perpetual futures DEX on Solana. Up to 100x leverage, Pyth oracle pricing, forex/commodities/equities as virtual assets — you know the drill.
 
-## Why does this repo exist?
-
-Flash Trade put this skill on their docs site, which is great if you're reading it in a browser. What they *didn't* do is publish it as a GitHub repo you can install with:
-
-```bash
-npx skills add flash-trade/something
-```
-
-So here we are. This repo packages the official skill content in the [Agent Skills](https://agentskills.io/) format so you can actually install it into Cursor (or whatever agent you use) instead of copy-pasting markdown from the docs every time.
-
-You're not getting a third-party rewrite — this is the real deal from Flash Trade's documentation, just repackaged so `npx skills` can find it.
-
 ## Install it
 
-Once this repo is on GitHub, the one-liner is:
-
 ```bash
-npx skills add <owner>/flash-trade-skill
+npx skills add nitish-bot/flash-trade-skill
 ```
 
 Want it everywhere, not just this project?
 
 ```bash
-npx skills add <owner>/flash-trade-skill -g
+npx skills add nitish-bot/flash-trade-skill -g
 ```
 
 Cursor only:
 
 ```bash
-npx skills add <owner>/flash-trade-skill -a cursor -y
+npx skills add nitish-bot/flash-trade-skill -a cursor -y
 ```
 
 Cloned it locally? That works too:
@@ -59,6 +45,18 @@ cp -R flash-trade .cursor/skills/flash-trade
 ```
 
 The folder has to be named `flash-trade` — that matches the `name:` in the frontmatter of `SKILL.md`.
+
+## Why does this repo exist?
+
+Flash Trade put this skill on their docs site, which is great if you're reading it in a browser. What they *didn't* do is publish it as a GitHub repo you can install with:
+
+```bash
+npx skills add flash-trade/something
+```
+
+So here we are. This repo packages the official skill content in the [Agent Skills](https://agentskills.io/) format so you can actually install it into Cursor (or whatever agent you use) instead of copy-pasting markdown from the docs every time.
+
+You're not getting a third-party rewrite — this is the real deal from Flash Trade's documentation, just repackaged so `npx skills` can find it.
 
 ## What you get
 
